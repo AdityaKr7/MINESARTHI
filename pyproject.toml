@@ -1,0 +1,20 @@
+[project]
+name = "mine-rover-yolov8"
+version = "0.1.0"
+description = "YOLOv8 human detection with low-light/NoIR enhancement, ESP32-CAM USB, and KAVACH dashboard backend"
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "ultralytics>=8.3.0",
+    "opencv-python>=4.10.0",
+    "numpy>=1.26.0",
+    "onnx>=1.16.0",
+    "onnxruntime>=1.18.0",
+    "ncnn>=1.0.20240820",
+    "pyserial>=3.5",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.28.0",
+    "pydantic>=2.6.0",
+    "python-dotenv>=1.0.0",
+    "openai>=1.14.0",
+]

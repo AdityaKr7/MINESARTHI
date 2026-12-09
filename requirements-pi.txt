@@ -1,0 +1,20 @@
+# Raspberry Pi 5 (Bookworm / Trixie 64-bit Lite) dependencies
+# For optional Pi Camera / Pi NoIR ribbon cable:
+#   sudo apt update && sudo apt install -y python3-picamera2 python3-opencv
+# For ESP32-CAM over USB (/dev/ttyUSB0), add user to dialout group:
+#   sudo usermod -aG dialout $USER
+# Create venv:
+#   python3 -m venv --system-site-packages .venv
+#   source .venv/bin/activate
+#   pip install -r requirements-pi.txt
+
+ultralytics>=8.3.0
+numpy>=1.26.0
+onnxruntime>=1.18.0
+ncnn>=1.0.20240820
+pyserial>=3.5
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+openai>=1.14.0

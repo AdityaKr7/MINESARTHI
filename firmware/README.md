@@ -23,25 +23,24 @@
 
 ---
 
-## 2. Raspberry Pi 5 Lite Setup (Headless)
+## 2. Raspberry Pi 5 Lite Setup (Pi Camera via CSI Ribbon Cable)
 
-1. Connect **ESP32-CAM-MB** (running `espcam.cpp`) to the Raspberry Pi 5 via USB (`/dev/ttyUSB0`).
-2. Ensure serial permissions:
+1. Connect your **Raspberry Pi Camera** (or Pi Camera NoIR) to one of the CSI ports on the Raspberry Pi 5 and test it quickly:
    ```bash
-   sudo usermod -aG dialout $USER
-   # Log out and back in once
+   rpicam-hello -t 2000
    ```
-3. Copy this project to the Pi 5 and set up the Python environment:
+2. Install `picamera2` and OpenCV system packages, then create a venv with `--system-site-packages`:
    ```bash
+   sudo apt update && sudo apt install -y python3-picamera2 python3-opencv
    python3 -m venv --system-site-packages .venv
    source .venv/bin/activate
-   pip install -r requirements-pi.txt
+   pip install -r kavach/backend/requirements.txt
    ```
-4. Start the unified KAVACH backend + YOLOv8 NCNN vision server on the Pi 5:
+3. Start the unified KAVACH backend + YOLOv8 NCNN vision server on the Pi 5 (auto-selects `picam` when `picamera2` is installed):
    ```bash
-   python kavach/backend/server.py --source esp32cam --serial-port /dev/ttyUSB0 --imgsz 320 --enhance night --port 8000
+   python kavach/backend/server.py --source picam --imgsz 320 --enhance night --port 8000
    ```
-   *(If testing on your laptop before moving to Pi 5, run with `--source 0` to use your laptop webcam!)*
+   *(Add `--flip` if the Pi Camera is mounted upside-down on the rover. When testing on your laptop, `--source 0` is selected automatically!)*
 
 ---
 
@@ -54,5 +53,5 @@ npm install
 npm run dev
 ```
 Open in your browser:
-- **Connected to Pi 5**: `http://localhost:3000/?pi=http://<RASPBERRY_PI_IP>:8000`
-- Or open the **Settings** tab in the sidebar, enter `http://<RASPBERRY_PI_IP>:8000`, click **Connect**, and switch to **Live Hardware Mode (ESP32 + YOLO)**!
+- `http://localhost:3000/?pi=http://<RASPBERRY_PI_IP>:8000`
+- Or open `http://<RASPBERRY_PI_IP>:8000/` directly (FastAPI serves `kavach/dist/`).

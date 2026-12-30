@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import importlib.util
 from pathlib import Path
 import sys
 import threading
@@ -23,6 +24,13 @@ from rover_vision.config import EnhanceMode, RoverConfig
 from rover_vision.detector import Detection, HumanDetector
 from rover_vision.enhance import FrameEnhancer
 from rover_vision.hud import draw_hud
+
+
+def default_camera_source() -> str:
+    """Choose 'picam' when picamera2 is available (Raspberry Pi), else laptop webcam '0'."""
+    if importlib.util.find_spec("picamera2") is not None:
+        return "picam"
+    return "0"
 
 
 def _default_model_path() -> str:
@@ -66,22 +74,25 @@ class LiveVisionService:
 
     def __init__(
         self,
-        source: str = "esp32cam",
+        source: str | None = None,
         serial_port: str = "/dev/ttyUSB0",
         serial_baud: int = 921600,
         model_path: str | None = None,
         imgsz: int = 320,
         conf: float = 0.45,
         enhance: EnhanceMode = EnhanceMode.CLAHE,
+        flip_180: bool = False,
         enabled: bool = True,
     ) -> None:
-        self.source = source
+        resolved_source = source or default_camera_source()
+        self.source = resolved_source
         self.serial_port = serial_port
         self.serial_baud = serial_baud
         self.model_path = model_path or _default_model_path()
         self.imgsz = imgsz
         self.conf = conf
         self.enhance = enhance
+        self.flip_180 = flip_180
         self.enabled = enabled
 
         self._lock = threading.Lock()
@@ -97,7 +108,7 @@ class LiveVisionService:
         self._stats: dict[str, object] = {
             "enabled": enabled,
             "camera_connected": False,
-            "source": source,
+            "source": resolved_source,
             "serial_port": serial_port,
             "backend": "PyTorch",
             "enhance": enhance.value,
@@ -108,7 +119,7 @@ class LiveVisionService:
             "last_error": None,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
-        self._publish_standby("KAVACH VISION INITIALIZING", f"Waiting for source: {source}")
+        self._publish_standby("KAVACH VISION INITIALIZING", f"Waiting for source: {resolved_source}")
 
     def start(self) -> None:
         """Start background inference thread if enabled and not already running."""
@@ -259,7 +270,10 @@ class LiveVisionService:
 
                     with self._lock:
                         mode = self.enhance
+                        flip = self.flip_180
 
+                    if flip:
+                        raw = cv2.rotate(raw, cv2.ROTATE_180)
                     processed = self._enhancer.apply(raw, mode)
                     detections: list[Detection] = detector.detect(processed)
 

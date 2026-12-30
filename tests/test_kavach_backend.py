@@ -11,6 +11,7 @@ import numpy as np
 os.environ["ROVER_DISABLE_CAMERA"] = "1"
 
 from kavach.backend.server import app
+from kavach.backend.vision_service import default_camera_source
 from rover_vision.cameras import ESPCAM_FRAME_HEADER, EspCamSerialSource
 
 
@@ -58,6 +59,13 @@ def test_espcam_serial_parses_framed_jpeg() -> None:
             assert frame.shape == (60, 80, 3)
         finally:
             src.close()
+
+
+def test_default_camera_source_detects_picamera2() -> None:
+    with patch("importlib.util.find_spec", return_value=object()):
+        assert default_camera_source() == "picam"
+    with patch("importlib.util.find_spec", return_value=None):
+        assert default_camera_source() == "0"
 
 
 def test_kavach_backend_live_telemetry_control_and_prediction() -> None:

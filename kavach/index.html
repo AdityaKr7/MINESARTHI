@@ -1225,7 +1225,7 @@
       <!-- SETTINGS & LIVE HARDWARE LINK TAB -->
       <section class="secondary-view hidden" id="viewSettings">
         <div class="secondary-header">
-          <h2>Hardware Bridge & Live Rover Connection (Pi 5 + ESP32 + ESP32-CAM)</h2>
+          <h2>Hardware Bridge & Live Rover Connection (Pi 5 + Pi Camera + ESP32)</h2>
           <button class="btn-close-view" data-close="settings">✕ Back to Dashboard</button>
         </div>
         <div class="settings-grid">
@@ -1262,10 +1262,10 @@
             <div class="settings-form-row">
               <label for="visionSourceSelect">Camera Input Source</label>
               <select id="visionSourceSelect" class="key-input font-mono">
-                <option value="esp32cam">ESP32-CAM USB Serial (/dev/ttyUSB0)</option>
-                <option value="0">Laptop / USB Webcam (0)</option>
                 <option value="picam">Raspberry Pi Camera / NoIR (picamera2)</option>
+                <option value="0">Laptop / USB Webcam (0)</option>
                 <option value="none">Camera Standby (Off)</option>
+                <option value="esp32cam">ESP32-CAM USB Serial (Legacy)</option>
               </select>
             </div>
             <div class="settings-form-row">

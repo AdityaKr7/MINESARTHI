@@ -267,6 +267,15 @@ function handleIncomingState(state) {
   setText('stTempVal', `${(sensors.temperature ?? 0).toFixed(1)} °C`, 'neon-cyan-text');
   setText('stHumVal', `${(sensors.humidity ?? 0).toFixed(1)} %`, 'neon-cyan-text');
 
+  const srcSel = document.getElementById('visionSourceSelect');
+  if (srcSel && document.activeElement !== srcSel && vision.source) {
+    srcSel.value = vision.source;
+  }
+  const enhSel = document.getElementById('visionEnhanceSelect');
+  if (enhSel && document.activeElement !== enhSel && vision.enhance) {
+    enhSel.value = vision.enhance;
+  }
+
   if (!liveMode) return;
 
   // Header & Rover HUD sensors

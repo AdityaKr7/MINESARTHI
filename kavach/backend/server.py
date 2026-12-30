@@ -45,7 +45,7 @@ for p in (str(BACKEND_DIR), str(REPO_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from vision_service import LiveVisionService
+from vision_service import LiveVisionService, default_camera_source
 
 load_dotenv(KAVACH_DIR / ".env")
 load_dotenv(BACKEND_DIR / ".env")
@@ -519,12 +519,13 @@ def _forward_control_to_esp32(rover_ip: str, cmd: RoverControlCommand) -> None:
 # 8. RUNTIME SINGLETONS & FASTAPI LIFESPAN
 # -----------------------------------------------------------------------------
 vision_service = LiveVisionService(
-    source=os.getenv("ROVER_CAM_SOURCE", "esp32cam"),
+    source=os.getenv("ROVER_CAM_SOURCE") or default_camera_source(),
     serial_port=os.getenv("ROVER_SERIAL_PORT", "/dev/ttyUSB0"),
     serial_baud=int(os.getenv("ROVER_SERIAL_BAUD", "921600")),
     model_path=os.getenv("ROVER_MODEL", "") or None,
     imgsz=int(os.getenv("ROVER_IMGSZ", "320")),
     conf=float(os.getenv("ROVER_CONF", "0.45")),
+    flip_180=os.getenv("ROVER_CAM_FLIP", "0") == "1",
     enabled=os.getenv("ROVER_DISABLE_CAMERA", "0") != "1",
 )
 state_store = LiveStateStore()
@@ -803,9 +804,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument(
         "--source",
-        default=os.getenv("ROVER_CAM_SOURCE", "esp32cam"),
-        help="Camera source: esp32cam, 0 (laptop webcam), picam, video path, or none",
+        default=os.getenv("ROVER_CAM_SOURCE") or default_camera_source(),
+        help="Camera source: picam (Pi Camera), 0 (webcam), video path, or none",
     )
+    parser.add_argument("--flip", action="store_true", help="Rotate camera feed 180 degrees")
     parser.add_argument("--serial-port", default=os.getenv("ROVER_SERIAL_PORT", "/dev/ttyUSB0"))
     parser.add_argument("--baud", type=int, default=int(os.getenv("ROVER_SERIAL_BAUD", "921600")))
     parser.add_argument("--imgsz", type=int, default=int(os.getenv("ROVER_IMGSZ", "320")))
@@ -817,6 +819,7 @@ def main() -> None:
         source=args.source,
         serial_port=args.serial_port,
     )
+    vision_service.flip_180 = args.flip or (os.getenv("ROVER_CAM_FLIP", "0") == "1")
     vision_service.imgsz = args.imgsz
     vision_service.serial_baud = args.baud
 

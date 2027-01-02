@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 import numpy as np
 
 os.environ["ROVER_DISABLE_CAMERA"] = "1"
+os.environ["ESP32_DISABLE_SERIAL"] = "1"
 
-from kavach.backend.server import app
+from kavach.backend.esp32_serial import Esp32SerialBridge
+from kavach.backend.server import _on_usb_telemetry, app, state_store
 from kavach.backend.vision_service import default_camera_source
 from rover_vision.cameras import ESPCAM_FRAME_HEADER, EspCamSerialSource
 
@@ -66,6 +68,55 @@ def test_default_camera_source_detects_picamera2() -> None:
         assert default_camera_source() == "picam"
     with patch("importlib.util.find_spec", return_value=None):
         assert default_camera_source() == "0"
+
+
+def test_esp32_usb_serial_bridge_parses_telemetry_and_sends_commands() -> None:
+    received: list[tuple[dict, str]] = []
+    bridge = Esp32SerialBridge(
+        port="/dev/ttyUSB0",
+        baud=115200,
+        on_telemetry=lambda data, src: received.append((data, src)),
+        enabled=True,
+    )
+
+    # Non-JSON startup/debug lines should be ignored safely
+    assert bridge.process_line("# ESP-NOW ready on channel 1", "/dev/ttyUSB0") is None
+    assert bridge.process_line("not json", "/dev/ttyUSB0") is None
+
+    line = (
+        '{"type":"telemetry","ch4_pct":1.85,"mq4_raw":1620,'
+        '"co_ppm":19.4,"mq7_raw":1180,"temperature":30.2,"humidity":64.5}'
+    )
+    parsed = bridge.process_line(line, "/dev/ttyUSB0")
+    assert parsed is not None
+    assert parsed["ch4_pct"] == 1.85
+    assert len(received) == 1
+    assert received[0][1] == "usb:/dev/ttyUSB0"
+    assert bridge.get_status()["packets_received"] == 1
+
+    # Verify USB callback updates live state store as usb link
+    _on_usb_telemetry(parsed, "usb:/dev/ttyUSB0")
+    snap = state_store.snapshot({})
+    assert snap["rover"]["esp32_online"] is True
+    assert snap["rover"]["esp32_link"] == "usb"
+    assert snap["rover"]["rover_ip"] == "usb:/dev/ttyUSB0"
+    assert snap["sensors"]["temperature"] == 30.2
+
+    # Verify command serialization over mock serial port
+    written: list[bytes] = []
+
+    class _WritePort:
+        is_open = True
+
+        def write(self, data: bytes) -> None:
+            written.append(data)
+
+        def flush(self) -> None:
+            pass
+
+    bridge._ser = _WritePort()
+    assert bridge.send_command({"steering": 10, "throttle": 50, "action": "drive"}) is True
+    assert written and b'"throttle":50' in written[0]
 
 
 def test_kavach_backend_live_telemetry_control_and_prediction() -> None:

@@ -1,5 +1,6 @@
-# Raspberry Pi 5 Lite OS + Pi Camera setup:
+# Raspberry Pi 5 Lite OS + Pi Camera + ESP32 USB setup:
 #   sudo apt update && sudo apt install -y python3-picamera2 python3-opencv
+#   sudo usermod -aG dialout $USER   # required for USB serial (/dev/ttyUSB0 or /dev/ttyACM0)
 #   python3 -m venv --system-site-packages .venv
 #   source .venv/bin/activate
 #   pip install -r kavach/backend/requirements.txt
@@ -15,3 +16,4 @@ python-dotenv>=1.0.0
 ultralytics>=8.3.0
 ncnn>=1.0.20240820
 onnxruntime>=1.18.0
+pyserial>=3.5

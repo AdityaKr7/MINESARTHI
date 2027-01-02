@@ -258,10 +258,14 @@ function handleIncomingState(state) {
   const rover = state.rover || {};
 
   // Update Settings telemetry diagnostics
-  setText('stEsp32Online', rover.esp32_online ? 'Online (Wi-Fi)' : 'Waiting for ESP32', rover.esp32_online ? 'green-text' : 'yellow-text');
+  const espLinkLabel = rover.esp32_online
+    ? `Online (${String(rover.esp32_link || 'usb').toUpperCase()})`
+    : 'Waiting for ESP32 USB';
+  setText('stEsp32Online', espLinkLabel, rover.esp32_online ? 'green-text' : 'yellow-text');
   setText('stCamOnline', vision.camera_connected ? `Streaming (${vision.source})` : 'Standby', vision.camera_connected ? 'green-text' : 'yellow-text');
   setText('stYoloMeta', `${vision.fps ?? 0} FPS | ${vision.backend || 'PyTorch'} (${vision.enhance || 'clahe'})`, 'neon-cyan-text');
-  setText('stRoverIp', rover.rover_ip || '--', 'neon-cyan-text');
+  const activePort = rover.usb_serial?.active_port || rover.rover_ip || '--';
+  setText('stRoverIp', activePort, 'neon-cyan-text');
   setText('stMq4Val', `${(sensors.ch4_pct ?? 0).toFixed(2)} %`, 'neon-amber-text');
   setText('stMq7Val', `${(sensors.co_ppm ?? 0).toFixed(1)} ppm`, 'neon-amber-text');
   setText('stTempVal', `${(sensors.temperature ?? 0).toFixed(1)} °C`, 'neon-cyan-text');

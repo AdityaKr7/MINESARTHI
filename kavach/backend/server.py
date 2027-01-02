@@ -45,6 +45,7 @@ for p in (str(BACKEND_DIR), str(REPO_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from esp32_serial import Esp32SerialBridge
 from vision_service import LiveVisionService, default_camera_source
 
 load_dotenv(KAVACH_DIR / ".env")
@@ -460,7 +461,8 @@ class LiveStateStore:
                 }
             )
             if was_offline:
-                self._add_incident("info", f"ESP32 Rover telemetry connected via Wi-Fi ({self.rover_ip}).")
+                via = f"USB ({self.rover_ip})" if (self.rover_ip or "").startswith("usb:") else f"Wi-Fi ({self.rover_ip})"
+                self._add_incident("info", f"ESP32 Rover telemetry connected via {via}.")
             if (data.ch4_pct >= 2.0 or data.co_ppm >= 25.0) and (now_mono - self._last_alert_logged_at) > 10.0:
                 self._last_alert_logged_at = now_mono
                 self._add_incident(
@@ -481,15 +483,24 @@ class LiveStateStore:
                 self._add_incident("warn" if cmd.action == "stop" else "info", f"Rover Command: {cmd.action.upper()}")
             return self.rover_ip, dict(self.last_control)
 
-    def snapshot(self, vision_stats: Dict[str, Any]) -> Dict[str, Any]:
+    def snapshot(
+        self,
+        vision_stats: Dict[str, Any],
+        usb_status: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         now_mono = time.monotonic()
         with self.lock:
             esp32_online = (now_mono - self.last_esp32_monotonic) <= 5.0
+            link_type = "offline"
+            if esp32_online:
+                link_type = "usb" if (self.rover_ip or "").startswith("usb:") else "wifi"
             return {
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "rover": {
                     "esp32_online": esp32_online,
+                    "esp32_link": link_type,
                     "rover_ip": self.rover_ip,
+                    "usb_serial": usb_status or {},
                     "last_control": dict(self.last_control),
                 },
                 "sensors": dict(self.sensors),
@@ -529,6 +540,26 @@ vision_service = LiveVisionService(
     enabled=os.getenv("ROVER_DISABLE_CAMERA", "0") != "1",
 )
 state_store = LiveStateStore()
+_main_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def _on_usb_telemetry(data: Dict[str, Any], link_source: str) -> None:
+    try:
+        payload = Esp32TelemetryIn(**data)
+    except Exception:
+        return
+    state_store.update_from_esp32(payload, client_ip=link_source)
+    if _main_loop is not None and _main_loop.is_running():
+        snap = state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status())
+        asyncio.run_coroutine_threadsafe(ws_hub.broadcast(snap), _main_loop)
+
+
+esp32_serial = Esp32SerialBridge(
+    port=os.getenv("ESP32_SERIAL_PORT", "auto"),
+    baud=int(os.getenv("ESP32_SERIAL_BAUD", "115200")),
+    on_telemetry=_on_usb_telemetry,
+    enabled=os.getenv("ESP32_DISABLE_SERIAL", "0") != "1",
+)
 
 
 class WebSocketHub:
@@ -558,9 +589,14 @@ ws_hub = WebSocketHub()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
     vision_service.start()
+    esp32_serial.start(loop=_main_loop)
     yield
+    esp32_serial.stop()
     vision_service.stop()
+    _main_loop = None
 
 
 app = FastAPI(
@@ -584,10 +620,12 @@ app.add_middleware(
 # -----------------------------------------------------------------------------
 @app.get("/api/health")
 async def health() -> Dict[str, Any]:
-    snap = state_store.snapshot(vision_service.get_stats())
+    snap = state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status())
     return {
         "status": "OK",
         "esp32_online": snap["rover"]["esp32_online"],
+        "esp32_link": snap["rover"]["esp32_link"],
+        "usb_serial": snap["rover"]["usb_serial"],
         "camera_connected": snap["vision"]["camera_connected"],
         "source": snap["vision"]["source"],
         "backend": snap["vision"]["backend"],
@@ -597,30 +635,34 @@ async def health() -> Dict[str, Any]:
 
 @app.get("/api/live-state")
 async def get_live_state() -> Dict[str, Any]:
-    return state_store.snapshot(vision_service.get_stats())
+    return state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status())
 
 
 @app.post("/api/telemetry/esp32")
 async def ingest_esp32_telemetry(payload: Esp32TelemetryIn, request: Request) -> Dict[str, Any]:
     client_ip = request.client.host if request.client else None
     updated = state_store.update_from_esp32(payload, client_ip)
-    await ws_hub.broadcast(state_store.snapshot(vision_service.get_stats()))
+    await ws_hub.broadcast(state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status()))
     return {"status": "OK", "sensors": updated}
 
 
 @app.post("/api/rover/control")
 async def send_rover_control(cmd: RoverControlCommand) -> Dict[str, Any]:
     rover_ip, recorded = state_store.record_control(cmd)
-    if rover_ip:
+    forwarded_to: Optional[str] = None
+    if esp32_serial.send_command(cmd.model_dump()):
+        forwarded_to = esp32_serial.get_status().get("active_port")
+    elif rover_ip and not rover_ip.startswith("usb:"):
+        forwarded_to = rover_ip
         threading.Thread(
             target=_forward_control_to_esp32,
             args=(rover_ip, cmd),
             daemon=True,
         ).start()
-    await ws_hub.broadcast(state_store.snapshot(vision_service.get_stats()))
+    await ws_hub.broadcast(state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status()))
     return {
         "status": "OK",
-        "forwarded_to": rover_ip,
+        "forwarded_to": forwarded_to,
         "command": recorded,
     }
 
@@ -669,7 +711,7 @@ async def websocket_live(ws: WebSocket) -> None:
     await ws_hub.connect(ws)
     try:
         while True:
-            await ws.send_json(state_store.snapshot(vision_service.get_stats()))
+            await ws.send_json(state_store.snapshot(vision_service.get_stats(), esp32_serial.get_status()))
             await asyncio.sleep(0.45)
     except (WebSocketDisconnect, Exception):
         ws_hub.disconnect(ws)
@@ -812,6 +854,17 @@ def main() -> None:
     parser.add_argument("--baud", type=int, default=int(os.getenv("ROVER_SERIAL_BAUD", "921600")))
     parser.add_argument("--imgsz", type=int, default=int(os.getenv("ROVER_IMGSZ", "320")))
     parser.add_argument("--enhance", default=os.getenv("ROVER_ENHANCE", "clahe"))
+    parser.add_argument(
+        "--esp-port",
+        default=os.getenv("ESP32_SERIAL_PORT", "auto"),
+        help="ESP32 USB serial port ('auto', '/dev/ttyUSB0', '/dev/ttyACM0', or 'none')",
+    )
+    parser.add_argument(
+        "--esp-baud",
+        type=int,
+        default=int(os.getenv("ESP32_SERIAL_BAUD", "115200")),
+        help="ESP32 USB serial baud rate (default: 115200)",
+    )
     args = parser.parse_args()
 
     vision_service.update_config(
@@ -822,6 +875,8 @@ def main() -> None:
     vision_service.flip_180 = args.flip or (os.getenv("ROVER_CAM_FLIP", "0") == "1")
     vision_service.imgsz = args.imgsz
     vision_service.serial_baud = args.baud
+    esp32_serial.configured_port = args.esp_port
+    esp32_serial.baud = args.esp_baud
 
     import uvicorn
 

@@ -1,6 +1,8 @@
 # Raspberry Pi 5 (Bookworm / Trixie 64-bit Lite) dependencies
 # Install Pi Camera (picamera2) & OpenCV via apt first:
 #   sudo apt update && sudo apt install -y python3-picamera2 python3-opencv
+# Allow USB serial access for ESP32 sensor telemetry:
+#   sudo usermod -aG dialout $USER
 # Then create venv with --system-site-packages so picamera2 is accessible:
 #   python3 -m venv --system-site-packages .venv
 #   source .venv/bin/activate
@@ -10,6 +12,7 @@ ultralytics>=8.3.0
 numpy>=1.26.0
 onnxruntime>=1.18.0
 ncnn>=1.0.20240820
+pyserial>=3.5
 fastapi>=0.110.0
 uvicorn[standard]>=0.28.0
 pydantic>=2.6.0

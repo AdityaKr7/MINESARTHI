@@ -1249,10 +1249,10 @@
             <div class="settings-status-grid font-mono" id="liveConnectionStatusBox">
               <div class="conn-stat"><span>Backend API:</span> <strong id="stBackendHealth" class="yellow-text">Checking...</strong></div>
               <div class="conn-stat"><span>WebSocket:</span> <strong id="stWsState" class="yellow-text">Disconnected</strong></div>
-              <div class="conn-stat"><span>ESP32 Rover Wi-Fi:</span> <strong id="stEsp32Online" class="yellow-text">Offline</strong></div>
+              <div class="conn-stat"><span>ESP32 Rover Link:</span> <strong id="stEsp32Online" class="yellow-text">Offline</strong></div>
               <div class="conn-stat"><span>Camera Stream:</span> <strong id="stCamOnline" class="yellow-text">Standby</strong></div>
               <div class="conn-stat"><span>YOLO FPS / Backend:</span> <strong id="stYoloMeta" class="neon-cyan-text">--</strong></div>
-              <div class="conn-stat"><span>ESP32 Rover IP:</span> <strong id="stRoverIp" class="neon-cyan-text">--</strong></div>
+              <div class="conn-stat"><span>ESP32 Port / IP:</span> <strong id="stRoverIp" class="neon-cyan-text">--</strong></div>
             </div>
           </div>
 
@@ -1282,7 +1282,7 @@
 
           <div class="analytics-card">
             <h3>3. Live ESP32 Sensor Readings (MQ-4, MQ-7, DHT22)</h3>
-            <p class="chart-subtitle">Real-time Wi-Fi telemetry packets received from the rover ESP32.</p>
+            <p class="chart-subtitle">Real-time USB Serial (or Wi-Fi) telemetry packets received from the rover ESP32.</p>
             <div class="settings-status-grid font-mono">
               <div class="conn-stat"><span>MQ-4 Methane (CH4):</span> <strong id="stMq4Val" class="neon-amber-text">-- %</strong></div>
               <div class="conn-stat"><span>MQ-7 Carbon Monoxide:</span> <strong id="stMq7Val" class="neon-amber-text">-- ppm</strong></div>
